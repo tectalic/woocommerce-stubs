@@ -466,6 +466,12 @@ namespace {
         {
         }
         /**
+         * Initialize the list table early on WooCommerce's Scheduled Actions tab.
+         */
+        public function maybe_process_wc_admin_ui()
+        {
+        }
+        /**
          * Renders the Admin UI
          */
         public function render_admin_ui()
@@ -4242,6 +4248,12 @@ namespace {
          */
         private static $data_store_initialized = \false;
         /**
+         * Initialized from a plugin's uninstall routine.
+         *
+         * @var bool
+         */
+        private static $is_uninstalling = \false;
+        /**
          * Factory.
          */
         public static function factory()
@@ -4275,6 +4287,21 @@ namespace {
          * Get AdminView instance.
          */
         public static function admin_view()
+        {
+        }
+        /**
+         * Whether this copy of Action Scheduler was initialized from a plugin's uninstall routine.
+         *
+         * WordPress deactivates a plugin before including its uninstall.php, so a plugin that bundles
+         * Action Scheduler has to load and initialize it there in order to clean up its own actions. Such
+         * a request must not set up the runtime: WordPress deletes the host plugin's files later in the
+         * same request, so anything left hooked or newly scheduled outlives the code that would serve it.
+         *
+         * @since 4.2.0
+         *
+         * @return bool
+         */
+        public static function is_uninstalling()
         {
         }
         /**
@@ -5673,6 +5700,15 @@ namespace {
         {
         }
         /**
+         * Release keys left behind by custom terminal-status transitions, without deleting action history.
+         *
+         * @internal
+         * @return void
+         */
+        public function release_stale_unique_action_keys()
+        {
+        }
+        /**
          * Flush all store caches.
          */
         public function flush_caches()
@@ -5755,6 +5791,18 @@ namespace {
          * @return string Placeholder to use for given column.
          */
         private function get_placeholder_for_column($column_name)
+        {
+        }
+        /**
+         * Generate the versioned identity key for a unique action.
+         *
+         * Scheduling details and priority are intentionally excluded to preserve the existing uniqueness contract.
+         *
+         * @param ActionScheduler_Action $action Action object.
+         * @return string
+         * @throws \RuntimeException If the action identity cannot be encoded.
+         */
+        private function get_unique_action_key(\ActionScheduler_Action $action)
         {
         }
         /**
@@ -8085,7 +8133,7 @@ namespace {
          *
          * @var int
          */
-        protected $schema_version = 8;
+        protected $schema_version = 9;
         /**
          * Construct.
          */
@@ -12682,6 +12730,17 @@ namespace Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer {
         {
         }
         /**
+         * Typography support callbacks that turn font sizes into fluid clamp() values: core's, and the
+         * Gutenberg plugin's, which replaces core's when the plugin is active.
+         */
+        private const TYPOGRAPHY_SUPPORT_CALLBACKS = array('wp_render_typography_support', 'gutenberg_render_typography_support');
+        /**
+         * Priorities of the typography support callbacks removed for email rendering, by callback name.
+         *
+         * @var array<string, int>
+         */
+        private array $removed_typography_support = array();
+        /**
          * Initialize the content renderer
          *
          * @return void
@@ -12866,6 +12925,80 @@ namespace Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer {
          * @return string The collected CSS string (without <style> wrapper).
          */
         private function collect_styles(\WP_Post $post, $template = null): string
+        {
+        }
+    }
+    /**
+     * Converts WordPress :where() selectors to selectors supported by the CSS inliner.
+     *
+     * @internal
+     * @since 2.20.0
+     */
+    class Css_Selector_Normalizer
+    {
+        /**
+         * Selector part that keeps link rules off the buttons the email renderers output.
+         *
+         * WordPress link rules skip buttons with `:not(.wp-element-button)`. Email buttons carry these classes instead.
+         */
+        private const EMAIL_BUTTON_EXCLUSIONS = ':not(.button-link):not(.product-button-link)';
+        /**
+         * Pattern for a quoted string, without backtracking so long values such as data URLs can't exhaust PCRE.
+         */
+        private const STRING_PATTERN = <<<'REGEX'
+        "[^"\\]*+(?:\\.[^"\\]*+)*+"|'[^'\\]*+(?:\\.[^'\\]*+)*+'
+        REGEX;
+        /**
+         * Pattern for text whose characters are not selector syntax: a quoted string, a comment or an escaped character.
+         */
+        private const LITERAL_PATTERN = self::STRING_PATTERN . '|/\*.*?\*/|\\\\.';
+        /**
+         * Normalize rule selectors without changing declarations or at-rule conditions.
+         *
+         * @since 2.20.0
+         * @param string $css Collected stylesheet.
+         * @return string
+         */
+        public static function normalize(string $css): string
+        {
+        }
+        /**
+         * Normalize the selector list before a declaration block.
+         *
+         * @param string $prelude Rule selector or at-rule condition.
+         * @return string
+         */
+        private static function normalize_rule(string $prelude): string
+        {
+        }
+        /**
+         * Expand selector lists inside :where(), including nested functions.
+         *
+         * @param string $selector Rule selector.
+         * @return string[]
+         */
+        private static function expand_where(string $selector): array
+        {
+        }
+        /**
+         * Check that each `:where()` argument means the same as plain text after the given prefix.
+         *
+         * An argument with a combinator, such as `.a .b`, would match other elements, and so would a type selector joined to the prefix.
+         *
+         * @param string   $prefix Selector text before `:where()`, without comments and strings.
+         * @param string[] $parts  The `:where()` arguments.
+         * @return bool
+         */
+        private static function can_follow(string $prefix, array $parts): bool
+        {
+        }
+        /**
+         * Split a selector list while keeping commas inside functions and strings.
+         *
+         * @param string $selector Selector list.
+         * @return string[]
+         */
+        private static function split_selectors(string $selector): array
         {
         }
     }
@@ -13250,6 +13383,11 @@ namespace Automattic\WooCommerce\EmailEditor\Engine\Renderer {
     class Html2Text
     {
         /**
+         * Attribute for elements drawn as a horizontal rule without an <hr> (email clients style <hr> poorly).
+         * The plain text shows them like an <hr>. An attribute, not a class, so a block’s custom class can’t match it.
+         */
+        public const HR_ATTRIBUTE = 'data-email-separator';
+        /**
          * Default options for HTML to text conversion
          *
          * @return array<string, bool|string> Default options array.
@@ -13409,12 +13547,6 @@ namespace Automattic\WooCommerce\EmailEditor\Engine\Renderer {
          */
         private \Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Process_Manager $process_manager;
         /**
-         * Personalization tags registry
-         *
-         * @var Personalization_Tags_Registry
-         */
-        private \Automattic\WooCommerce\EmailEditor\Engine\PersonalizationTags\Personalization_Tags_Registry $personalization_tags_registry;
-        /**
          * Map of placeholders to full HTML comment tags for restoration.
          *
          * @var array
@@ -13429,7 +13561,7 @@ namespace Automattic\WooCommerce\EmailEditor\Engine\Renderer {
          * @param Templates                     $templates Templates.
          * @param Css_Inliner                   $css_inliner CSS Inliner.
          * @param Theme_Controller              $theme_controller Theme controller.
-         * @param Personalization_Tags_Registry $personalization_tags_registry Personalization tags registry.
+         * @param Personalization_Tags_Registry $personalization_tags_registry Personalization tags registry. No longer used.
          * @param Process_Manager               $process_manager Process manager.
          */
         public function __construct(\Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Content_Renderer $content_renderer, \Automattic\WooCommerce\EmailEditor\Engine\Templates\Templates $templates, \Automattic\WooCommerce\EmailEditor\Engine\Renderer\Css_Inliner $css_inliner, \Automattic\WooCommerce\EmailEditor\Engine\Theme_Controller $theme_controller, \Automattic\WooCommerce\EmailEditor\Engine\PersonalizationTags\Personalization_Tags_Registry $personalization_tags_registry, \Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Process_Manager $process_manager)
@@ -14048,6 +14180,12 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
     {
         public const WOOCOMMERCE_EMAIL_META_THEME_TYPE = 'woocommerce_email_theme';
         /**
+         * Script module providing the JavaScript parts of the email editor's entity actions (WordPress 7.2+).
+         * Integrations can pass it to wp_register_entity_actions() and add their parts with the
+         * `woocommerce_email_editor_entity_actions` JavaScript filter.
+         */
+        public const ENTITY_ACTIONS_SCRIPT_MODULE_ID = '@woocommerce/email-editor/entity-actions';
+        /**
          * Property for the email API controller.
          *
          * @var Email_Api_Controller Email API controller.
@@ -14134,6 +14272,25 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
          * @return void
          */
         private function register_email_post_types(): void
+        {
+        }
+        /**
+         * From WordPress 7.2 the editor reads post actions from a server-side registry,
+         * so register the script module of the email editor's actions and the actions themselves there.
+         *
+         * @return void
+         */
+        private function register_entity_actions_script_module(): void
+        {
+        }
+        /**
+         * Replace core's "Trash" action of the email post types that opt in with the email editor's own,
+         * which can permanently delete the email (see the `woocommerce_email_editor_trash_modal_should_permanently_delete` JS filter).
+         * The label is replaced by the script module.
+         *
+         * @return void
+         */
+        public function register_entity_actions(): void
         {
         }
         /**
@@ -14258,6 +14415,16 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
          */
         private const TAG_NAME_PATTERN = '[a-zA-Z0-9\-\/]+';
         /**
+         * Regex pattern for the optional arguments part of a tag token inside a link, e.g. ` default="a [2026]"`.
+         * A value quoted right after "=" and closed before a space or "]" is consumed whole, so a "]" inside it
+         * does not end the token, while an apostrophe inside an unquoted value (O'Brien) and a quote that is
+         * never closed are plain characters. The possessive quantifier stops
+         * backtracking, which keeps the scan linear.
+         *
+         * @internal Shared with the Renderer, which protects tag tokens in the plain-text version; not a public API.
+         */
+        public const TAG_ARGUMENTS_PATTERN = '(?:\s(?:=(?:"[^"]*"(?=[\s\]])|\'[^\']*\'(?=[\s\]]))|[^\]])*+)?';
+        /**
          * Rendering context for HTML content. Tag values are rendered into HTML markup.
          */
         public const RENDERING_CONTEXT_HTML = 'html';
@@ -14306,11 +14473,29 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
          */
         private $value_interceptor = null;
         /**
+         * Logger for tag callbacks that fail.
+         *
+         * @var Email_Editor_Logger|null
+         */
+        private ?\Automattic\WooCommerce\EmailEditor\Engine\Logger\Email_Editor_Logger $logger;
+        /**
          * Class constructor with required dependencies.
          *
          * @param Personalization_Tags_Registry $tags_registry Personalization tags registry.
+         * @param Email_Editor_Logger|null      $logger Logger for tag callbacks that fail.
          */
-        public function __construct(\Automattic\WooCommerce\EmailEditor\Engine\PersonalizationTags\Personalization_Tags_Registry $tags_registry)
+        public function __construct(\Automattic\WooCommerce\EmailEditor\Engine\PersonalizationTags\Personalization_Tags_Registry $tags_registry, ?\Automattic\WooCommerce\EmailEditor\Engine\Logger\Email_Editor_Logger $logger = null)
+        {
+        }
+        /**
+         * Run a tag callback. A callback that throws gives an empty value, so one broken tag does not stop the email.
+         *
+         * @param Personalization_Tag   $tag The tag.
+         * @param string                $rendering_context One of the RENDERING_CONTEXT_* constants.
+         * @param array<string, string> $arguments The parsed tag arguments.
+         * @return string The tag value.
+         */
+        private function get_tag_value(\Automattic\WooCommerce\EmailEditor\Engine\PersonalizationTags\Personalization_Tag $tag, string $rendering_context, array $arguments): string
         {
         }
         /**
@@ -14385,12 +14570,28 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
         /**
          * Personalize the content by replacing the personalization tags with their values.
          *
+         * In the text rendering context, tags in "[text](url)" link targets are replaced too. A tag comment that
+         * cannot be resolved is removed, since the recipient would see it as text, and so is a link target that
+         * is only such a tag.
+         *
          * @param string $content The content to personalize.
          * @param string $rendering_context The rendering context of the content — one of the RENDERING_CONTEXT_HTML
          *                                  or RENDERING_CONTEXT_TEXT constants. Unknown values fall back to RENDERING_CONTEXT_HTML.
          * @return string The personalized content.
          */
         public function personalize_content(string $content, string $rendering_context = self::RENDERING_CONTEXT_HTML): string
+        {
+        }
+        /**
+         * Replace tags in the "[text](url)" link targets of the Renderer's text version. Only the "](url)" part
+         * is matched, so link text with tags or brackets does not matter; the URL may hold one level of "(…)".
+         * A target that is only a tag that cannot be resolved is dropped, leaving "[text]", so no raw tag
+         * reaches the recipient.
+         *
+         * @param string $content Plain-text content.
+         * @return string The content with link targets personalized.
+         */
+        private function personalize_text_link_targets(string $content): string
         {
         }
         /**
@@ -14809,10 +15010,25 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
         /**
          * Convert site color styles to email format
          *
+         * Returns nothing when email clients can’t render one of the colors, so the email theme’s own
+         * text and background apply together. One site color on the other default can be unreadable.
+         *
          * @param array $color_styles Site color styles.
          * @return array Email-compatible color styles.
          */
         private function convert_color_styles(array $color_styles): array
+        {
+        }
+        /**
+         * Whether the email can use a site color.
+         *
+         * Either email clients can render it, or it points at a palette color. Only the renderer sees
+         * the whole email palette, so it swaps such a reference for its color or leaves it out.
+         *
+         * @param mixed $color Color value from the site theme.
+         * @return bool
+         */
+        private function is_usable_color($color): bool
         {
         }
         /**
@@ -14884,6 +15100,15 @@ namespace Automattic\WooCommerce\EmailEditor\Engine {
          * @return string Email-safe font family.
          */
         private function convert_to_email_safe_font(string $font_family): string
+        {
+        }
+        /**
+         * Split a CSS font-family stack into lowercase family names without quotes.
+         *
+         * @param string $font_family CSS font-family value.
+         * @return string[] Family names in stack order.
+         */
+        private function get_font_names(string $font_family): array
         {
         }
         /**
@@ -15942,15 +16167,6 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
         {
         }
         /**
-         * Parse an aspect ratio attribute value (e.g. "1", "1.5", "4/3") into a numeric width/height ratio.
-         *
-         * @param string $aspect_ratio Aspect ratio value.
-         * @return float|null The ratio (width divided by height), or null when the value is invalid.
-         */
-        private function parse_aspect_ratio(string $aspect_ratio): ?float
-        {
-        }
-        /**
          * Extract gallery-level caption from the original block content.
          *
          * @param string $block_content Original block content.
@@ -16141,6 +16357,47 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
         {
         }
         /**
+         * Swap a cropped image for a server-cropped file when an integration provides one.
+         *
+         * The block's crop is saved as `aspect-ratio` and `object-fit` CSS, which Gmail and Outlook ignore.
+         * A file that is already cropped renders the same everywhere once it carries the crop's dimensions.
+         * Without one the image keeps its own ratio, since a crop height on the full file would squash it.
+         *
+         * @param string $block_content Image HTML.
+         * @param array  $parsed_block Parsed block.
+         */
+        private function apply_server_crop(string $block_content, array $parsed_block): string
+        {
+        }
+        /**
+         * Scale the image's saved height attribute to the width the email renders it at.
+         *
+         * Outlook renders with Word's engine, which sizes an image from its width and height
+         * attributes and ignores the inlined `height: auto`. A saved height left beside a rewritten
+         * width therefore stretches the image, so the height is scaled by the same factor.
+         *
+         * The height is left alone when either saved dimension is missing or non-numeric, since there
+         * is then no ratio to scale by.
+         *
+         * @param \WP_HTML_Tag_Processor $html Processor positioned on the img tag.
+         * @param float                  $new_width Width in pixels the image is rendered at.
+         */
+        private function scale_height_attribute(\WP_HTML_Tag_Processor $html, float $new_width): void
+        {
+        }
+        /**
+         * Add core's caption class to the caption element when it is missing.
+         *
+         * Image captions saved before WordPress 6.2 carry no class, and the email's caption styles key
+         * off that class, so without it a saved caption color never reaches them.
+         *
+         * @param string $caption_html Caption HTML.
+         * @return string Caption HTML carrying the caption class.
+         */
+        private function add_caption_class(string $caption_html): string
+        {
+        }
+        /**
          * This method configure the font size of the caption because it's set to 0 for the parent element to avoid unexpected white spaces
          * We try to use font-size passed down from the parent element $parsedBlock['email_attrs']['font-size'], but if it's not set, we use the default font-size from the email theme.
          *
@@ -16192,7 +16449,9 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
         {
         }
         /**
-         * Cleanup image HTML.
+         * Keep only the image attributes that are useful in an email.
+         *
+         * The inline style stays as saved, because it carries the block's crop (aspect-ratio and object-fit).
          *
          * @param string $content_html Content HTML.
          */
@@ -16362,6 +16621,15 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
          * @return string Rendered post content HTML.
          */
         public function render_stateless($attributes, $content, $block): string
+        {
+        }
+        /**
+         * Remove web-only attributes that were saved in the post content, such as in pasted HTML.
+         *
+         * @param string $content Rendered post content.
+         * @return string Content without the web-only image attributes.
+         */
+        private function remove_web_only_image_attributes(string $content): string
         {
         }
     }
@@ -16659,6 +16927,49 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
         }
     }
     /**
+     * Renders a separator block as a table, since email clients style <hr> inconsistently.
+     */
+    class Separator extends \Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Abstract_Block_Renderer
+    {
+        /**
+         * Widest the dots row may get, in px, so it fits a 320px phone screen after the email’s padding.
+         * The editor CSS in theme.json uses the same limit.
+         */
+        private const MAX_DOTS_WIDTH = 240;
+        /**
+         * Renders the block content.
+         *
+         * @param string            $block_content Block content.
+         * @param array             $parsed_block Parsed block.
+         * @param Rendering_Context $rendering_context Rendering context.
+         * @return string
+         */
+        protected function render_content(string $block_content, array $parsed_block, \Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering_Context $rendering_context): string
+        {
+        }
+        /**
+         * Returns the separator color: the color picked in the editor, or the inherited text color.
+         *
+         * The editor stores the separator color as the background color.
+         *
+         * @param array             $attributes Block attributes.
+         * @param array             $email_attrs Email attributes.
+         * @param Rendering_Context $rendering_context Rendering context.
+         */
+        private function get_color(array $attributes, array $email_attrs, \Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering_Context $rendering_context): string
+        {
+        }
+        /**
+         * Reads a hex or rgb()/rgba() color as [ red, green, blue, alpha ], or null for any other format.
+         *
+         * @param string $color Color.
+         * @return array{0: int, 1: int, 2: int, 3: float}|null
+         */
+        private function parse_color(string $color): ?array
+        {
+        }
+    }
+    /**
      * Renders a social link block.
      */
     class Social_Link extends \Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Abstract_Block_Renderer
@@ -16942,7 +17253,7 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
         }
     }
     /**
-     * This renderer covers both core/paragraph, core/heading and core/site-title blocks.
+     * This renderer covers the core/paragraph, core/heading, core/preformatted and core/site-title blocks.
      */
     class Text extends \Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Abstract_Block_Renderer
     {
@@ -16955,6 +17266,14 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks {
          * @return string
          */
         protected function render_content(string $block_content, array $parsed_block, \Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering_Context $rendering_context): string
+        {
+        }
+        /**
+         * Checks whether the content contains a personalization tag, e.g. <!--[woocommerce/customer-first-name]-->.
+         *
+         * @param string $block_content Block content.
+         */
+        private function has_personalization_tag(string $block_content): bool
         {
         }
         /**
@@ -17054,7 +17373,7 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core {
         /**
          * List of supported WordPress core blocks in the email editor.
          */
-        const ALLOWED_BLOCK_TYPES = array('core/button', 'core/buttons', 'core/column', 'core/columns', 'core/embed', 'core/group', 'core/heading', 'core/image', 'core/list', 'core/list-item', 'core/paragraph', 'core/quote', 'core/spacer', 'core/social-link', 'core/social-links', 'core/site-logo', 'core/site-title', 'core/table');
+        const ALLOWED_BLOCK_TYPES = array('core/button', 'core/buttons', 'core/column', 'core/columns', 'core/embed', 'core/group', 'core/heading', 'core/image', 'core/list', 'core/list-item', 'core/paragraph', 'core/preformatted', 'core/quote', 'core/separator', 'core/spacer', 'core/social-link', 'core/social-links', 'core/site-logo', 'core/site-title', 'core/table');
         /**
          * List of blocks that only need rendering capabilities (not available in email editor).
          *
@@ -17086,6 +17405,28 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Core {
          * Clear cached renderer instances so stateful renderers reset between emails.
          */
         public function reset_renderers(): void
+        {
+        }
+        /**
+         * Stop WordPress from adding loading, decoding, srcset and sizes to images in the email.
+         *
+         * Apple Mail never loads images marked loading="lazy".
+         */
+        public function disable_web_image_attributes(): void
+        {
+        }
+        /**
+         * Filter callback that gives WordPress no image attributes or srcset data to work with.
+         *
+         * @return array Empty array.
+         */
+        public function get_no_image_attributes(): array
+        {
+        }
+        /**
+         * Let WordPress add its image attributes again once the email has rendered.
+         */
+        public function restore_web_image_attributes(): void
         {
         }
         /**
@@ -17278,6 +17619,39 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Utils {
          * @return bool True when the class should not stay on the inner element.
          */
         private static function is_wrapper_handled_class(string $class_name): bool
+        {
+        }
+        /**
+         * Parse an aspect ratio attribute value (e.g. "1", "1.5", "4/3") into a numeric width/height ratio.
+         *
+         * @param string $aspect_ratio Aspect ratio value.
+         * @return float|null The ratio (width divided by height), or null when the value is invalid.
+         */
+        public static function parse_aspect_ratio(string $aspect_ratio): ?float
+        {
+        }
+        /**
+         * Get the height an aspect-ratio crop gives an image of the given width.
+         *
+         * @param int   $width Display width in px.
+         * @param float $ratio_value Ratio from {@see self::parse_aspect_ratio()}.
+         * @return int Height in px, at least 1 so a very wide ratio can't round down to nothing, or 0 when the width or ratio is unusable.
+         */
+        public static function get_crop_height(int $width, float $ratio_value): int
+        {
+        }
+        /**
+         * Check what a cropped-image-URL filter returned and escape it for output.
+         *
+         * A filter can return anything, so the crop counts only when it returned a different, non-empty
+         * string. The comparison runs before escaping: get_attribute() decodes "&" and esc_url() re-encodes
+         * it, so an escaped URL would never match a src with a multi-parameter query string.
+         *
+         * @param mixed  $filtered_url What the filter returned.
+         * @param string $image_url The image's original, decoded src.
+         * @return string The escaped cropped URL, or an empty string when the image wasn't cropped.
+         */
+        public static function get_server_cropped_url($filtered_url, string $image_url): string
         {
         }
         /**
@@ -17492,6 +17866,18 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Utils {
         {
         }
         /**
+         * Whether email clients can render a color value.
+         *
+         * Hex, a color keyword, and rgb() or hsl() with plain arguments are safe. Any other CSS function,
+         * such as color-mix(), light-dark() or var(), is not: clients drop the whole declaration.
+         *
+         * @param mixed $color CSS color value. Untyped, because theme data arrives through filters.
+         * @return bool
+         */
+        public static function is_email_safe_color($color): bool
+        {
+        }
+        /**
          * Every color the palette defines, one entry per slug, highest priority origin first.
          *
          * `WP_Theme_JSON` layers origins so a later one wins, so they are read in reverse of that order.
@@ -17600,6 +17986,15 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\Utils {
          * @return ?string The static pixel value (e.g., 30px).
          */
         public static function convert_to_px(string $input, bool $use_fallback = true, ?int $base_font_size = 16): ?string
+        {
+        }
+        /**
+         * Converts a font size to a plain px length that email clients read, flattening clamp().
+         *
+         * @param string $font_size Font size, such as 32px, 2rem or clamp(…).
+         * @return string|null The px length, or null when the value isn't a single readable size.
+         */
+        public static function get_static_font_size(string $font_size): ?string
         {
         }
         /**
@@ -17847,6 +18242,25 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\WooCommerce\Renderer\B
          * @return WP_Query
          */
         private function prepare_and_execute_query(array $parsed_block, \Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering_Context $rendering_context): \WP_Query
+        {
+        }
+        /**
+         * Limit a post__in list to the allowed IDs.
+         *
+         * @param array|null $current_ids Current post__in list, or null when there is none.
+         * @param array      $allowed_ids IDs the query may return.
+         * @return array
+         */
+        private function restrict_post_ids(?array $current_ids, array $allowed_ids): array
+        {
+        }
+        /**
+         * Turn a list of IDs into a post__in value.
+         *
+         * @param array $ids Product IDs.
+         * @return array
+         */
+        private function match_ids_or_nothing(array $ids): array
         {
         }
         /**
@@ -18160,6 +18574,35 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\WooCommerce\Renderer\B
         {
         }
         /**
+         * Format a regular price struck through, followed by the sale price.
+         *
+         * @param float $regular_price Regular price.
+         * @param float $sale_price    Sale price.
+         * @return string
+         */
+        private function format_sale_price(float $regular_price, float $sale_price): string
+        {
+        }
+        /**
+         * Format a single price.
+         *
+         * @param float $price Price.
+         * @return string
+         */
+        private function format_price(float $price): string
+        {
+        }
+        /**
+         * Format a price range, or a single price when both ends are equal, as the shop does.
+         *
+         * @param float $min_price Lowest price.
+         * @param float $max_price Highest price.
+         * @return string
+         */
+        private function format_price_range(float $min_price, float $max_price): string
+        {
+        }
+        /**
          * Apply email-compatible table wrapper.
          *
          * @param string            $price_html Price HTML.
@@ -18241,6 +18684,17 @@ namespace Automattic\WooCommerce\EmailEditor\Integrations\WooCommerce {
          * Initialize the generator by registering the filter hook.
          */
         public function init(): void
+        {
+        }
+        /**
+         * Filter callback: checks the types of the filter's arguments, then generates a coupon.
+         *
+         * @param mixed $coupon_code       The coupon code (empty if not yet generated).
+         * @param mixed $attrs             Block attributes.
+         * @param mixed $rendering_context The rendering context.
+         * @return string The coupon code, or empty string on failure.
+         */
+        public function filter_coupon_code($coupon_code, $attrs, $rendering_context): string
         {
         }
         /**
@@ -26485,14 +26939,14 @@ namespace {
     /**
      * Registers this version of Action Scheduler.
      */
-    function action_scheduler_register_4_dot_1_dot_0()
+    function action_scheduler_register_4_dot_2_dot_0()
     {
     }
     // phpcs:disable Generic.Functions.OpeningFunctionBraceKernighanRitchie.ContentAfterBrace
     /**
      * Initializes this version of Action Scheduler.
      */
-    function action_scheduler_initialize_4_dot_1_dot_0()
+    function action_scheduler_initialize_4_dot_2_dot_0()
     {
     }
     /**
