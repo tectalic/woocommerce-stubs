@@ -29620,6 +29620,42 @@ namespace {
         {
         }
         /**
+         * Get the URL to return to after a cart item is removed or restored: the referring page, or the requested page when there is no referer.
+         *
+         * Callers strip the action arguments from it. The requested page can be a cart shortcode page other than the configured cart page.
+         *
+         * @since 11.4.0
+         *
+         * @return string
+         */
+        private static function get_cart_action_redirect_base(): string
+        {
+        }
+        /**
+         * Get the requested path and query string, starting with a single slash.
+         *
+         * A request path such as //example.com/cart/ would otherwise read as a URL on another host. wp_safe_redirect() would reject it, but send the shopper to the admin URL instead of the page they asked for.
+         *
+         * @since 11.4.0
+         *
+         * @return string
+         */
+        private static function get_requested_path(): string
+        {
+        }
+        /**
+         * Redirect a cart page request that carries a remove or undo link with an invalid or expired nonce to the same URL without the link's arguments.
+         *
+         * Hooked to template_redirect by update_cart_action() only when it rejects such a link.
+         *
+         * @internal
+         *
+         * @since 11.4.0
+         */
+        public static function redirect_invalid_cart_item_link(): void
+        {
+        }
+        /**
          * Place a previous order again.
          *
          * @deprecated 3.5.0 Logic moved to cart session handling.
@@ -30951,6 +30987,17 @@ namespace {
          * @return void
          */
         public static function disable_legacy_variation_price_hash_for_newly_installed(): void
+        {
+        }
+        /**
+         * Turn on AI shopping (the UCP feature) for new stores, whether or not its required steps pass.
+         * Existing stores keep their setting, and a value set before this runs is kept.
+         *
+         * @since 11.4.0
+         *
+         * @return void
+         */
+        public static function enable_ai_shopping_for_newly_installed(): void
         {
         }
         /**
@@ -43460,7 +43507,7 @@ namespace {
          *
          * @var string
          */
-        public $version = '11.4.0-beta.1';
+        public $version = '11.4.0-beta.2';
         /**
          * WooCommerce Schema version.
          *
@@ -161014,6 +161061,11 @@ namespace Automattic\WooCommerce\Internal\Admin\Reports {
         /**
          * Whether a data row resolves to a mapped HPOS money column.
          *
+         * Read from the column maps rather than a separate key list, so a newly mapped
+         * money column gets the legacy format without a second edit. HPOS names every
+         * DECIMAL(26,8) money column `*_amount`; other mapped columns, such as
+         * `currency`, must be selected as stored.
+         *
          * @param string $type    Row type.
          * @param string $raw_key Original meta key.
          *
@@ -161290,7 +161342,7 @@ namespace Automattic\WooCommerce\Internal\Admin\Reports {
         {
         }
         /**
-         * Translate legacy `posts.<col>` and bare `<col>` references in an arbitrary SQL fragment.
+         * Translate legacy post columns and currency metadata references in a SQL fragment.
          *
          * Both passes cover every column in {@see self::legacy_to_hpos_column_map()}: legacy callers
          * often leave these unqualified (e.g. WooCommerce Subscriptions before 7.8.0 passed a bare
@@ -171205,6 +171257,17 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
+         * How far the scan in progress is: products tested so far and products to test. Once every
+         * product is tested, the last action checks the store's pages and stores the report.
+         *
+         * @since 11.5.0
+         *
+         * @return array{done:int,total:int}|null Null when no scan has started.
+         */
+        public function scan_progress(): ?array
+        {
+        }
+        /**
          * End a scan without storing a report. Removes failure rows it wrote for products the
          * previous report never covered, so the Products list stays aligned with that report.
          * Rows a save wrote while the scan ran stay, as when a scan finishes.
@@ -171228,6 +171291,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * as the scan counts it; other products the scan leaves out (other types,
          * set to Hidden, unpublished) have no issues.
          *
+         * If the shared-barcode lookup fails, no barcode counts as shared, so a feed export keeps running.
+         *
          * @param \WC_Product $product Product or variation.
          * @return array<int, string>
          */
@@ -171250,8 +171315,22 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          *
          * @param \WC_Product $product Product or variation.
          * @return array{product_id:int,checks:array<string, array<string, array{field:string,effect:string}>>,statuses:array<string, string>}|null
+         *
+         * @throws \RuntimeException When the shared-barcode lookup fails.
          */
         public function check_product(\WC_Product $product): ?array
+        {
+        }
+        /**
+         * One product as the given scan judges it. See check_product().
+         *
+         * @param \WC_Product $product Product or variation.
+         * @param ProductScan $scan    Scan to judge with.
+         * @return array{product_id:int,checks:array<string, array<string, array{field:string,effect:string}>>,statuses:array<string, string>}|null
+         *
+         * @throws \RuntimeException When the shared-barcode lookup fails.
+         */
+        private function judge_product(\WC_Product $product, \Automattic\WooCommerce\Internal\AgentReadiness\ProductScan $scan): ?array
         {
         }
         /**
@@ -171271,7 +171350,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
      */
     class AgenticCommerceSettings implements \Automattic\WooCommerce\Internal\RegisterHooksInterface
     {
-        public const TAB = 'agentic-commerce';
+        public const TAB = 'ai-tools';
         /**
          * The AI shopping section of the tab, which the landing page's Manage button opens.
          */
@@ -171389,11 +171468,13 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         }
         /**
          * The Overview's connection card: whether this store and user are connected to WordPress.com, the
-         * notice to show after a connection attempt, and the POST that starts one.
+         * notice to show after a connection attempt, and the POST that starts one. In an identity crisis the
+         * store is neither connected nor offered Connect: the Safe Mode notice resolves it.
          *
          * @since 11.4.0
+         * @since 11.5.0 Added identity_crisis.
          *
-         * @return array{connected: bool, notice: string, url: string, action: string, nonce: string}
+         * @return array{connected: bool, identity_crisis: bool, notice: string, url: string, action: string, nonce: string}
          */
         public static function connect_view(): array
         {
@@ -171596,6 +171677,18 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
+         * A warning for each required step that fails, shown under the switch whether AI shopping is on or off,
+         * with the Setup checklist's link to fix it, or AI shopping health when the step has none. Coming soon
+         * mode has its own notice in the same card.
+         *
+         * @param array<int, array{id:string,ok:bool,blocks:string,level:string,name:string,label:string,why:string,fix:string,fix_url:string}> $checks  Store conditions.
+         * @param array<int, string>                                                                                                            $failing Failing required check ids.
+         * @return array<int, array{id:string,text:string,link:array{href:string,text:string}}>
+         */
+        private static function requirements(array $checks, array $failing): array
+        {
+        }
+        /**
          * Whether a setting of the AI shopping section is a store policy field, the only kind the page posts.
          * Filtered settings may lack keys; only complete select fields become form controls.
          *
@@ -171637,12 +171730,13 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         }
         /**
          * Product visibility: the catalog counts as they stand now, each with a link to those products, or a
-         * line saying they show after the first check.
+         * line saying they show after the first check. In coming soon mode, Visible keeps its count and says when it applies.
          *
-         * @param array<string, mixed>|null $report Stored report, or null before the first scan.
-         * @return array{title:string,description:string,empty:string|null,counts:array<int, array{id:string,label:string,count:string,tip:string,tip_label:string,link:array{href:string,text:string}}>}
+         * @param array<string, mixed>|null $report  Stored report, or null before the first scan.
+         * @param bool                      $is_live Whether the store is out of coming soon mode.
+         * @return array{title:string,description:string,empty:string|null,counts:array<int, array{id:string,label:string,count:string,note:string,tip:string,tip_label:string,link:array{href:string,text:string}}>}
          */
-        private static function visibility(?array $report): array
+        private static function visibility(?array $report, bool $is_live): array
         {
         }
         /**
@@ -172702,11 +172796,28 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          */
         public const GTIN_SEPARATORS = array('-', ' ', "\t", "\n", "\r", "\v", "\f", " ", " ", " ", "﻿");
         /**
+         * Meta keys of barcode plugins that keep a GTIN outside WooCommerce's GTIN field, in the
+         * order gtin() reads them: EAN for WooCommerce, Germanized, Google for WooCommerce.
+         */
+        public const GTIN_PLUGIN_META_KEYS = array('_alg_ean', '_ts_gtin', '_wc_gla_gtin');
+        /**
+         * Brand taxonomies brand() reads, in order: WooCommerce, Perfect Brands, YITH.
+         */
+        public const BRAND_TAXONOMIES = array('product_brand', 'pwb-brand', 'yith_product_brand');
+        /**
          * Plain-text description, falling back to the short description, as feeds do.
          *
          * @param \WC_Product $product Product.
          */
         public static function text(\WC_Product $product): string
+        {
+        }
+        /**
+         * A name to compare: entities decoded, spaces collapsed, lower case. Shortcode-like text stays, as it is part of the name.
+         *
+         * @param string $name Store or brand name.
+         */
+        private static function comparable_name(string $name): string
         {
         }
         /**
@@ -172725,6 +172836,25 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @param \WC_Product $product Product, not a variation.
          */
         public static function brand(\WC_Product $product): string
+        {
+        }
+        /**
+         * Brand names brand() joins, in that order. One entry per term, so two
+         * brands are not one name that happens to contain a comma.
+         *
+         * @param \WC_Product $product Product, not a variation.
+         * @return array<int, string>
+         */
+        private static function brand_names(\WC_Product $product): array
+        {
+        }
+        /**
+         * Whether the product's brand is the store's name, as for goods the store makes itself.
+         * Case, extra spaces and HTML entities don't matter; a product with several brands doesn't match.
+         *
+         * @param \WC_Product $product Product, not a variation.
+         */
+        public static function is_store_brand(\WC_Product $product): bool
         {
         }
         /**
@@ -172805,18 +172935,31 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Normalised GTINs on the product and its published variations.
+         * Normalised GTINs of the product and its published variations, as gtin() reads them.
          *
          * @param \WC_Product $product Product.
+         * @param string      $context 'view' applies the GTIN field's filters; 'edit' reads the stored value, as the shared-GTIN scan does.
          * @return array<int, string>
          */
-        public static function gtins(\WC_Product $product): array
+        public static function gtins(\WC_Product $product, string $context = 'view'): array
+        {
+        }
+        /**
+         * The normalised GTIN of a product or variation, or '': WooCommerce's GTIN field, else the
+         * first barcode plugin field that has one. The missing, invalid and duplicate checks and the
+         * UCP catalog read it here. The product page check does not: structured data prints only
+         * WooCommerce's GTIN field.
+         *
+         * @param \WC_Product $item    Product or variation.
+         * @param string      $context 'view' applies the GTIN field's filters; 'edit' reads the stored value.
+         */
+        public static function gtin(\WC_Product $item, string $context = 'view'): string
         {
         }
         /**
          * Remove the hyphens and spaces, including non-breaking ones, that core
-         * allows inside a GTIN and that imports leave around it. The duplicate
-         * GTIN query strips the same characters.
+         * allows inside a GTIN and that imports leave around it. Shared GTINs
+         * are compared after the same stripping, in PHP.
          *
          * @param string $gtin Stored GTIN.
          */
@@ -173116,6 +173259,10 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * Most shared GTINs the stored report keeps.
          */
         public const SHARED_GTINS_LIMIT = 5000;
+        /**
+         * Products read per query when looking for shared GTINs.
+         */
+        public const GTIN_BATCH = 1000;
         /**
          * Normalised GTIN keys carried by more than one published product.
          *
@@ -173442,9 +173589,27 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         /**
          * Shared GTIN keys, read from the catalog the first time they're needed.
          *
-         * @return array<string, bool>
+         * @return array<string, true>
+         *
+         * @throws \RuntimeException When a catalog query fails. Nothing is cached, so the next read tries again.
          */
         private function shared_gtin_keys(): array
+        {
+        }
+        /**
+         * GTIN keys carried by more than one published product.
+         *
+         * Read from postmeta, not wc_product_meta_lookup: imports and direct meta
+         * writes skip both the lookup table and core's uniqueness check. Each item's
+         * GTIN is picked as ProductFields::gtin() picks it, including an empty or
+         * non-scalar first row for a field. Pages through published products by id,
+         * then reads their GTIN rows; PHP keeps each key's first owner, about 5 MB per 100,000 GTINs.
+         *
+         * @return array<string, true>
+         *
+         * @throws \RuntimeException When a catalog query fails.
+         */
+        private function read_shared_gtin_keys(): array
         {
         }
         /**
@@ -173503,9 +173668,15 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          */
         private const STOCK_ONLY_CHANGES = array('stock_quantity', 'stock_status', 'total_sales', 'date_modified');
         /**
-         * Meta the brand and MPN checks read. A save can change only these, and get_changes() lists properties.
+         * Meta the brand, MPN and GTIN checks read. A save can change only these, and get_changes() lists properties.
          */
-        private const READINESS_META = array('_wc_gla_brand', '_wc_gla_mpn');
+        private const READINESS_META = array('_wc_gla_brand', '_wc_gla_mpn', ...\Automattic\WooCommerce\Internal\AgentReadiness\ProductFields::GTIN_PLUGIN_META_KEYS);
+        /**
+         * The most products tested again at the end of one request. Deleting a term thousands
+         * of products carry stays quick; the products past the limit wait for the next daily
+         * check, as every product did before the term hooks.
+         */
+        private const RETEST_LIMIT = 100;
         /**
          * Readiness service.
          *
@@ -173525,11 +173696,11 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          */
         private array $deleted_variation_parents = array();
         /**
-         * Parents to test again at the end of the request, as keys.
+         * Products to test again at the end of the request, keyed by the site they were noted on, then by product id.
          *
-         * @var array<int, true>
+         * @var array<int, array<int, true>>
          */
-        private array $parents_to_retest = array();
+        private array $products_to_retest = array();
         /**
          * Initialize dependencies.
          *
@@ -173565,7 +173736,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Whether this save changes the brand or MPN meta the checks read.
+         * Whether this save changes the brand, MPN or GTIN meta the checks read.
          *
          * @param \WC_Product $product Product being saved.
          */
@@ -173643,8 +173814,46 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Test the noted parents again. A parent deleted in the same request has its rows removed,
-         * so a deleted variable product doesn't keep counting.
+         * Note a product to test again when a category, brand or attribute term is added or removed.
+         * Terms aren't in get_changes(): the editor, quick and bulk edit save them before the product,
+         * and deleting a term removes it from each product without a save.
+         *
+         * @internal
+         *
+         * @param mixed $object_id Object id.
+         * @param mixed $tt_ids    Term taxonomy id or ids.
+         * @param mixed $taxonomy  Taxonomy.
+         */
+        public function handle_terms_changed($object_id, $tt_ids, $taxonomy): void
+        {
+        }
+        /**
+         * Note a product to test again when a barcode plugin writes its brand, MPN or GTIN field
+         * outside a product save, for example with update_post_meta() after the save.
+         *
+         * @internal
+         *
+         * @param mixed $meta_id   Meta id, or ids for a delete.
+         * @param mixed $object_id Post id.
+         * @param mixed $meta_key  Meta key.
+         */
+        public function handle_meta_change($meta_id, $object_id, $meta_key): void
+        {
+        }
+        /**
+         * Test a product again at the end of the request, once however many changes note it.
+         * Without a stored report there is nothing to update, so nothing is noted, and past
+         * RETEST_LIMIT products the rest wait for the next daily check.
+         *
+         * @param int $product_id Product id.
+         */
+        private function retest_at_shutdown(int $product_id): void
+        {
+        }
+        /**
+         * Test the noted products again. One deleted in the same request has its rows removed,
+         * so a deleted variable product doesn't keep counting. The name is from when only
+         * variation removals noted their parents here, and stays: it is a public hook callback.
          *
          * @internal
          */
@@ -173663,7 +173872,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         }
         /**
          * Say above the Products list when it shows only the products from an AI shopping health link,
-         * with a way back to all products. Nothing else on the screen shows that filter.
+         * with a way back to all products. Nothing else on the screen shows that filter. A failing check
+         * is named as the report names it, with the report's count, and links back to AI shopping health.
          *
          * @internal
          */
@@ -173888,6 +174098,15 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @return list<T>
          */
         private static function setup_order(array $checks): array
+        {
+        }
+        /**
+         * What a running check says: which of its two steps it is on, and how many products it has
+         * tested. A queued check that hasn't started says only that it is checking.
+         *
+         * @param array{done:int,total:int}|null $progress The scan's progress, or null before it starts.
+         */
+        private static function progress_message(?array $progress): string
         {
         }
         /**
@@ -174174,21 +174393,32 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @param array{0:string,1:string}|null                  $badge   Badge class and text: Required.
          * @param array{href:string,text:string}|null            $seen_at The page a conflict was seen on.
          * @param array{href:string,text:string,at?:int}|null    $text_link A name in the text to link, such as a tool to test with, and where it starts.
+         * @param array{href:string,text:string}|null            $fix_link  A name in the fix line to link.
          * @return array<string, mixed>
          */
-        private static function row(string $id, string $state, string $title, string $text, string $fix = '', ?array $link = null, ?array $badge = null, ?array $seen_at = null, ?array $text_link = null): array
+        private static function row(string $id, string $state, string $title, string $text, string $fix = '', ?array $link = null, ?array $badge = null, ?array $seen_at = null, ?array $text_link = null, ?array $fix_link = null): array
         {
         }
         /**
          * Fix first: the required steps that fail, then the top FIX_FIRST_ISSUES other issues, ranked by
          * what they stop (listing, then findability) and, within that, by the share of sales on the
-         * products they affect, then by how many products, then in page order.
+         * products they affect, then by how many products, then in page order. Missing barcode numbers
+         * on mostly own-brand products rank after everything else.
          *
          * @param array<int, array{id:string,ok:bool|null,blocks:string,group?:string,level:string,name:string,label?:string,why:string,fix:string,fix_url:string,conflict?:bool,pending?:bool,seen_at?:string}> $checks Store checks shown on the page.
          * @param array<string, mixed>                                                                                                                                                                           $report Stored report.
-         * @return array<int, array{id:string,tier:int,title:string,why:string,link:array{href:string,text:string,sr?:string}|null,share:float|null,store:bool,rank:float,count:int}>
+         * @return array<int, array{id:string,tier:int,title:string,why:string,link:array{href:string,text:string,sr?:string}|null,share:float|null,store:bool,rank:float,count:int,last:bool}>
          */
         private function fix_first_items(array $checks, array $report): array
+        {
+        }
+        /**
+         * Whether more than half of a check's example products (the up to 10 the report lists, still failing)
+         * have the store's name as their brand.
+         *
+         * @param array<int, mixed> $product_ids Example product ids.
+         */
+        private static function mostly_store_brand(array $product_ids): bool
         {
         }
         /**
@@ -174257,7 +174487,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          *
          * @param array<string, mixed> $check  Failing product check from the report.
          * @param bool                 $linked Whether each product's failures are stored, so a few failing products can be named.
-         * @return array{title:string,why:string,fix:string}
+         * @return array{title:string,why:string,fix:string,fix_link:array{href:string,text:string}|null}
          */
         private static function product_issue(array $check, bool $linked): array
         {
@@ -174299,13 +174529,14 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         /**
          * The badge on a question: how many issues, that everything passed, or, when nothing failed but a check
          * couldn't run (its row says why), Couldn't check. Not checked yet while the checks wait for the merchant:
-         * in coming soon mode, or with nothing to check, such as Store access while AI shopping is off.
+         * in coming soon mode, or while AI shopping is off, since Store access's connection checks didn't run.
          *
          * @param array<int, array{ok:bool|null,no_product?:bool}> $checks  The question's checks.
          * @param bool                                             $waiting Whether the checks wait for the merchant, as in coming soon mode.
+         * @param bool                                             $unrun   Whether some of the question's checks didn't run and wait for the merchant.
          * @return array{0:string,1:string} Badge class and text.
          */
-        private static function group_badge(array $checks, bool $waiting = false): array
+        private static function group_badge(array $checks, bool $waiting = false, bool $unrun = false): array
         {
         }
         /**
@@ -174411,6 +174642,10 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          */
         public const UCP_PLAYGROUND_URL = 'https://ucpplayground.com/';
         /**
+         * GS1's page on getting barcode numbers (GTINs), for stores that make their own products.
+         */
+        public const GS1_URL = 'https://www.gs1.org/standards/get-barcodes';
+        /**
          * Up to how many failing products a fix title names; more are given as a count.
          */
         public const NAMED_MAX = 3;
@@ -174462,7 +174697,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @param string   $id    Check id.
          * @param int      $count Number of products.
          * @param string[] $names Names of the failing products when known, or none.
-         * @return array{action:string,why:string,fix:string}|null Null for a check without copy here.
+         * @return array{action:string,why:string,fix:string,fix_link:array{href:string,text:string}|null}|null Null for a check without copy here. `fix_link` is a name in the fix line to link.
          */
         public static function product_check(string $id, int $count, array $names = array()): ?array
         {
@@ -174483,12 +174718,13 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         /**
          * A product check's copy.
          *
-         * @param string $action What to do.
-         * @param string $why    Why it matters.
-         * @param string $fix    Fix line, or ''.
-         * @return array{action:string,why:string,fix:string}
+         * @param string                              $action   What to do.
+         * @param string                              $why      Why it matters.
+         * @param string                              $fix      Fix line, or ''.
+         * @param array{href:string,text:string}|null $fix_link A name in the fix line to link, or null.
+         * @return array{action:string,why:string,fix:string,fix_link:array{href:string,text:string}|null}
          */
-        private static function product(string $action, string $why, string $fix = ''): array
+        private static function product(string $action, string $why, string $fix = '', ?array $fix_link = null): array
         {
         }
         /**
@@ -174622,7 +174858,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Turn UCP on or off. A failing required check keeps it from being turned on, and that request answers 409.
+         * Turn UCP on or off. It turns on while a required check fails, with status needs_attention.
          *
          * @param WP_REST_Request $request Request.
          * @phpstan-param WP_REST_Request<array<string, mixed>> $request
@@ -174670,8 +174906,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
      * The optional `store_checks` map changes store checks by id: `required`
      * (true or false) sets whether a setup step or output check is shown as
      * Required, and `"off": true` stops one running. An id the map leaves out
-     * keeps its bundled behaviour. A check that keeps AI shopping from being
-     * turned on (StoreConditions::LEVEL_REQUIRED) is always Required and can't be
+     * keeps its bundled behaviour. A check AI shopping needs
+     * (StoreConditions::LEVEL_REQUIRED) is always Required and can't be
      * turned off. `version` is the date of the file's last change (Y-m-d).
      *
      * The file is fetched before each background scan: the daily run and any
@@ -174906,7 +175142,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
      * (next_daily_run()), unless the merchant turned daily checks off (DAILY_OPTION),
      * so nothing is queued until a
      * merchant or the REST API asks for the first scan, and no request pays for a
-     * scheduling check. The next run is scheduled before the scan, so a scan that
+     * scheduling check. A scan requested by a merchant logged in to wp-admin starts the
+     * queue runner at once, so it doesn't wait for the next WP-Cron run. The next run is scheduled before the scan, so a scan that
      * fails or times out does not end the chain. Cancelling the scheduled actions
      * under Tools > Scheduled Actions stops the chain until the next manual check.
      *
@@ -174936,6 +175173,10 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * Option that holds whether the store is checked every day: 'no' when the merchant turned it off.
          */
         public const DAILY_OPTION = 'woocommerce_agent_readiness_daily_scan';
+        /**
+         * Set once a page visit queued the first scan, so a first scan that gives up without a report isn't queued again on every visit.
+         */
+        public const FIRST_SCAN_OPTION = 'woocommerce_agent_readiness_first_scan';
         /**
          * Hours of the night, on the store's clock, between which the daily scan is scheduled.
          */
@@ -174985,6 +175226,37 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * Queue a scan unless one is already waiting or running.
          */
         public function queue(): void
+        {
+        }
+        /**
+         * Queue a scan unless one is already starting.
+         *
+         * @return bool Whether this request queued a scan.
+         */
+        private function queue_now(): bool
+        {
+        }
+        /**
+         * Queue the first scan when a merchant opens AI shopping health or AI tools on a store that was never checked,
+         * so the page shows the check running instead of asking for a click. Once per store.
+         *
+         * @since 11.5.0
+         *
+         * @return bool Whether it queued the scan. The caller counts it as pending: the queue runner may finish it
+         *              before the caller reads, and this request has already cached the report as missing.
+         */
+        public function queue_first(): bool
+        {
+        }
+        /**
+         * Run the queue now instead of on the next WP-Cron run or admin page load, which can be a minute away.
+         * Takes Action Scheduler's async runner lock when it is free: its maybe_dispatch_async_request() only runs in admin pages, not REST,
+         * and it sets that lock before it looks for due actions, so an idle admin page holds the lock with no runner.
+         * A queue already at its batch limit is refused by maybe_dispatch(), which also applies the runner filter.
+         * Only for a user logged in by cookie, as the loopback request's nonce is checked against this request's cookies.
+         * Otherwise, or if the loopback fails, WP-Cron runs the scan as before.
+         */
+        private static function start_queue_runner(): void
         {
         }
         /**
@@ -175095,7 +175367,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
      * `blocks` says what a failing condition stops: `listing` hides every product
      * on every channel, `ucp` hides the catalog from agents that use UCP,
      * `checkout` stops or weakens agent orders. A failing `required` condition
-     * keeps UCP from being turned on; a failing `recommended` one is a warning.
+     * shows a warning next to the UCP switch; a failing `recommended` one doesn't.
      *
      * @since 11.4.0
      */
@@ -175103,7 +175375,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
     {
         public const LEVEL_REQUIRED = 'required';
         /**
-         * Recommended conditions shown as Required, which don't keep AI shopping from being turned on:
+         * Recommended conditions shown as Required, without a warning next to the AI shopping switch:
          * AI assistants read the catalog through the API whatever search engines are told, with no
          * payment method no sale goes through, customers learn their order went through from its email,
          * and AI assistants share the policy pages with shoppers before they buy. The rules file's
@@ -176045,8 +176317,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         }
         /**
          * Whether the page gives the product a valid GTIN, from WooCommerce or any other source. When it doesn't, a
-         * failure only when WooCommerce would have printed one, the product's own valid GTIN; otherwise null, since
-         * missing_gtin and invalid_gtin report the stored value.
+         * failure only when WooCommerce would have printed one, the product's own valid GTIN field. A barcode kept
+         * only in a plugin field is not printed, so this stays null; missing_gtin passes that product, as it reads the plugin field.
          *
          * @param array<int, array<string, mixed>> $products Product items.
          * @param \WC_Product|null                 $product  The product of the page.
@@ -176689,9 +176961,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         }
     }
     /**
-     * Turns UCP on or off from the Agentic commerce settings page. A failing
-     * required setup check keeps it from being turned on. Turning it off still
-     * works, and a switch that is already on shows as Needs attention.
+     * Turns UCP on or off from the Agentic commerce settings page. It turns on
+     * even while a required setup check fails; it then shows as Needs attention.
      *
      * @since 11.4.0
      */
@@ -201652,8 +201923,10 @@ namespace Automattic\WooCommerce\Internal\ProductFeed\Mapping {
         {
         }
         /**
-         * Build a variant's barcodes from its GTIN, normalized and validated by the product structured data,
-         * so the catalog and the structured data never disagree on a GTIN.
+         * Build a variant's barcodes from its GTIN, read as AI shopping health reads it (WooCommerce's GTIN
+         * field, else a barcode plugin's). WooCommerce's own GTIN is cleaned and validated as the product
+         * page structured data does, so both print the same value. A plugin's GTIN, which the page does not
+         * print, needs a valid check digit.
          *
          * A variation's GTIN is its own: the parent's identifies a different item.
          *
@@ -226446,6 +226719,14 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1 {
         {
         }
         /**
+         * Whether another request changed the persisted session after this request loaded it.
+         *
+         * @return bool
+         */
+        private function has_persisted_session_changed(): bool
+        {
+        }
+        /**
          * Give this request exclusive use of an order, or confirm that it still has it, and refuse the request otherwise.
          *
          * Checkout and other order writers must hold the same lock so an order cannot change between validation and placement.
@@ -228015,18 +228296,19 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1\Ucp {
         {
         }
         /**
-         * Put the request's cart token slot back the way it was found.
+         * Put the request's cart token slot and `Cart-Token` header back the way they were found.
          *
-         * @param string $token The token the request arrived with, or '' for none.
+         * @param \WP_REST_Request $request Request object.
+         * @param string           $token   The token the request arrived with, or '' for none.
+         * @param string|null      $header  The header the request object arrived with, or null for none.
+         *
+         * @phpstan-param \WP_REST_Request<array<string, mixed>> $request
          */
-        private function restore_request_cart_token(string $token): void
+        private function restore_request_cart_token(\WP_REST_Request $request, string $token, ?string $header): void
         {
         }
         /**
          * Bind the session to the cart id in the route path.
-         *
-         * The parent picks the Store API session handler from a `Cart-Token` header. UCP
-         * carries that token in the path, so it is promoted to the header first.
          *
          * The parent also lowers each line to the stock left before handling the request. No
          * human watches a UCP cart and `complete` carries no expected total, so a shortfall is
@@ -228073,7 +228355,7 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1\Ucp {
         {
         }
         /**
-         * The request's cart id when its signature checks out, or '' when it does not.
+         * The request's cart id when this store signed it and it has not expired, or '' otherwise.
          *
          * Read from the request every time: the route instance outlives a request, so a
          * cached id would bind the next dispatch in the same process to this cart.
@@ -228137,9 +228419,17 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1\Ucp {
         /**
          * Mint the cart id for the session the request is bound to.
          *
-         * @return string
+         * @return string '' when the session is not the one this request created.
          */
         protected function current_cart_id(): string
+        {
+        }
+        /**
+         * Key of the session the request is bound to.
+         *
+         * @return string
+         */
+        private function bound_session_key(): string
         {
         }
         /**
@@ -232691,6 +232981,17 @@ namespace Automattic\WooCommerce\StoreApi\Utilities {
         {
         }
         /**
+         * Generate a cart token that expires at a given time.
+         *
+         * @since 11.4.0
+         * @param string $customer_id The customer ID.
+         * @param int    $expiration  Unix time the token expires.
+         * @return string
+         */
+        public static function get_cart_token_with_expiration(string $customer_id, int $expiration): string
+        {
+        }
+        /**
          * Generate a cart link token.
          *
          * Unlike a cart token, a link token can't be used as a Store API `Cart-Token`. It only lets another browser copy the
@@ -234125,7 +234426,7 @@ namespace Automattic\WooCommerce\StoreApi\Utilities\Ucp {
          * Build the UCP cart payload.
          *
          * @param array                $cart Store API cart response, as nested arrays.
-         * @param string               $cart_id Cart identifier (a Store API cart token).
+         * @param string               $cart_id Cart identifier.
          * @param array<string, mixed> $context Optional `messages` to merge in, and the `discount_codes` the request submitted.
          * @return array
          */
@@ -234221,7 +234522,7 @@ namespace Automattic\WooCommerce\StoreApi\Utilities\Ucp {
          * Build the UCP checkout payload, without the `ucp` envelope.
          *
          * @param array                $cart Store API cart response, as nested arrays.
-         * @param string               $checkout_id Checkout identifier (a Store API cart token).
+         * @param string               $checkout_id Checkout identifier.
          * @param array<string, mixed> $state Stored `status` and `continue_url`, the `order_id` of an order handed off for payment, and the `order` once paid.
          * @param array<string, mixed> $context Optional `messages` and `discount_codes`, as {@see CartMapper::build_cart()} takes them, and the `buyer_fields` to return.
          * @return array
@@ -234575,6 +234876,43 @@ namespace Automattic\WooCommerce\StoreApi\Utilities\Ucp {
          * Extension of the cart and checkout capabilities that takes discount codes.
          */
         const CAPABILITY_DISCOUNT = 'dev.ucp.shopping.discount';
+        /**
+         * How long a cart or checkout id lasts from creation, in seconds.
+         *
+         * @return int
+         */
+        public static function session_lifetime(): int
+        {
+        }
+        /**
+         * Mint the id of a cart or checkout session.
+         *
+         * Signed with a secret of its own, so it is no Store API `Cart-Token` and no `session` link token.
+         *
+         * @param string $customer_id Key of the WooCommerce session the id addresses.
+         * @param int    $expiration Unix time the id stops working.
+         * @return string
+         */
+        public static function session_id(string $customer_id, int $expiration): string
+        {
+        }
+        /**
+         * Read the session key and expiry out of a cart or checkout id.
+         *
+         * @param string $id Cart or checkout id.
+         * @return array{user_id: string, exp: int} Both empty unless the id is signed here and has not expired.
+         */
+        public static function session_id_payload(string $id): array
+        {
+        }
+        /**
+         * Secret the cart and checkout ids are signed with.
+         *
+         * @return string
+         */
+        private static function session_id_secret(): string
+        {
+        }
         /**
          * Whether the UCP routes are registered.
          *
@@ -244633,5 +244971,5 @@ namespace {
     }
 }
 namespace {
-    define('WC_VERSION', '11.4.0-beta.1');
+    define('WC_VERSION', '11.4.0-beta.2');
 }
