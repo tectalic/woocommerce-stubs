@@ -43507,7 +43507,7 @@ namespace {
          *
          * @var string
          */
-        public $version = '11.4.0-beta.2';
+        public $version = '11.4.0-rc.1';
         /**
          * WooCommerce Schema version.
          *
@@ -138061,16 +138061,16 @@ namespace Automattic\WooCommerce\Blocks\Utils {
         {
         }
         /**
-         * Get cart errors formatted as notices for the store-notices interactivity store.
+         * Load the cart errors as notices for the store-notices interactivity store.
          *
-         * Returns errors from the hydrated cart state in the format expected by
-         * the store-notices store context.
+         * Registers each notice's HTML in the `woocommerce/store-notices` state and
+         * returns the notices without it, ready for a notices context.
          *
          * @param string $consent_statement The consent statement string.
-         * @return array Array of notices with id, notice, type, and dismissible keys.
+         * @return array Array of notices with id, type, and dismissible keys.
          * @throws InvalidArgumentException If consent statement doesn't match.
          */
-        public static function get_cart_error_notices(string $consent_statement): array
+        public static function load_cart_error_notices(string $consent_statement): array
         {
         }
     }
@@ -162495,6 +162495,22 @@ namespace Automattic\WooCommerce\Internal\Admin\Screens\Settings {
         {
         }
         /**
+         * Keep WooCommerce's admin header bar off the screen.
+         *
+         * The page slug starts with `wc-settings-`, so it matches the pattern that adds the bar to the
+         * classic settings tabs. The bar pushes the screen's full-height layout below the window.
+         *
+         * @internal
+         *
+         * @since 11.4.0
+         *
+         * @param mixed $is_connected Whether the current page shows the header bar.
+         * @return mixed
+         */
+        public function handle_is_connected_page($is_connected)
+        {
+        }
+        /**
          * Whether the current admin request is for the screen.
          *
          * @return bool
@@ -171356,6 +171372,10 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          */
         public const SHOPPING_SECTION = 'shopping';
         /**
+         * The AI shopping health section of the tab, which View all checks on the landing page opens.
+         */
+        public const HEALTH_SECTION = 'health';
+        /**
          * The admin-post action, and its nonce action, behind Connect to WordPress.com on the Overview.
          */
         public const CONNECT_ACTION = 'woocommerce_ai_tools_connect';
@@ -171492,7 +171512,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Whether this request is the AI tools tab or Sales readiness.
+         * Whether this request is the AI tools tab, AI shopping health included.
          */
         private static function is_own_screen(): bool
         {
@@ -171606,7 +171626,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * The Overview and AI shopping.
+         * The Overview, AI shopping and AI shopping health.
          *
          * @return array<string, string>
          */
@@ -171614,7 +171634,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * No section links: the landing page's cards and AI shopping's breadcrumb replace them.
+         * No section links: the landing page's cards and each section's breadcrumb replace them.
          *
          * @return void
          */
@@ -171648,9 +171668,10 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Render the current section. Both are React roots the settings-embed script mounts: the Overview, and
+         * Render the current section. Each is a React root the settings-embed script mounts: the Overview;
          * AI shopping with the switch, Product visibility, the Setup checklist, the store policy fields and the
-         * connection URL. The data comes with the page, so the React views draw without a request.
+         * connection URL; and AI shopping health. The Overview and AI shopping get their data with the page, so
+         * they draw without a request; AI shopping health loads its view and polls it while a check runs.
          */
         public function output(): void
         {
@@ -171664,6 +171685,14 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @return string JSON for the attribute.
          */
         private static function view_json(array $view): string
+        {
+        }
+        /**
+         * The breadcrumb link back to the AI tools landing page.
+         *
+         * @return array{href:string,text:string}
+         */
+        private function parent_link(): array
         {
         }
         /**
@@ -173915,27 +173944,21 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
     }
     /**
      * Sales readiness: when the store was last checked, Fix first,
-     * then a card per merchant question with the checks from the last scan. It is a WooCommerce Admin page
-     * under the WooCommerce menu, before Settings; the React page reads everything it shows from
+     * then a card per merchant question with the checks from the last scan. It is a section of
+     * WooCommerce > Settings > AI tools; the React page reads everything it shows from
      * wc/v3/agent-readiness/view, which this class builds. The same builder gives the AI tools tab its
      * Overview: the AI shopping card and the Sales readiness card with Fix first.
      *
      * @since 11.4.0
      */
-    class ReadinessCheckPage implements \Automattic\WooCommerce\Internal\RegisterHooksInterface
+    class ReadinessCheckPage
     {
         use \Automattic\WooCommerce\Internal\AgentReadiness\ReadinessMarkup;
-        public const PAGE_ID = 'woocommerce-sales-readiness';
-        public const PATH = '/sales-readiness';
         /**
          * Setup steps by importance: what blocks AI shopping (live, HTTPS, readable permalinks), what
          * stops orders or is asked for by AI shopping channels, then the optional steps.
          */
         private const SETUP_ORDER = array('launched', 'https', 'ucp_discovery', 'payment_method', 'privacy_page', 'terms_page', 'refund_returns_page', 'search_visible', 'order_emails', 'guest_checkout', 'shipping_policy_page');
-        /**
-         * The admin_menu priority: between WooCommerce's Reports (20) and Settings (50).
-         */
-        public const MENU_PRIORITY = 30;
         /**
          * Product checks that Sales readiness leaves out: product image alt text repeats the images_have_alt store check.
          */
@@ -173955,6 +173978,10 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         public static function hides_product_check(string $id): bool
         {
         }
+        /**
+         * The id of the Fix first row that stands for the open required setup steps.
+         */
+        public const SETUP_STEPS_ID = 'setup_steps';
         /**
          * How many issues Fix first lists after the required steps.
          */
@@ -174020,28 +174047,6 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @param ScheduledScan      $scheduled_scan      Background scan.
          */
         final public function init(\Automattic\WooCommerce\Internal\Features\FeaturesController $features_controller, \Automattic\WooCommerce\Internal\AgentReadiness\StoreConditions $store_conditions, \Automattic\WooCommerce\Internal\AgentReadiness\AgentReadiness $agent_readiness, \Automattic\WooCommerce\Internal\AgentReadiness\ScheduledScan $scheduled_scan): void
-        {
-        }
-        /**
-         * Register hooks. The feature check waits for init, since feature definitions load translations.
-         */
-        public function register(): void
-        {
-        }
-        /**
-         * Add the page in the admin.
-         *
-         * @internal
-         */
-        public function handle_init(): void
-        {
-        }
-        /**
-         * Register the WooCommerce Admin page under WooCommerce.
-         *
-         * @internal
-         */
-        public function handle_admin_menu(): void
         {
         }
         /**
@@ -174400,7 +174405,8 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * Fix first: the required steps that fail, then the top FIX_FIRST_ISSUES other issues, ranked by
+         * Fix first: one row for the required setup steps left, which the Setup checklist on AI shopping
+         * lists, then the other required checks that fail, then the top FIX_FIRST_ISSUES other issues, ranked by
          * what they stop (listing, then findability) and, within that, by the share of sales on the
          * products they affect, then by how many products, then in page order. Missing barcode numbers
          * on mostly own-brand products rank after everything else.
@@ -174410,6 +174416,16 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
          * @return array<int, array{id:string,tier:int,title:string,why:string,link:array{href:string,text:string,sr?:string}|null,share:float|null,store:bool,rank:float,count:int,last:bool}>
          */
         private function fix_first_items(array $checks, array $report): array
+        {
+        }
+        /**
+         * The Fix first row for the required setup steps left: how many, and Continue setup to the
+         * Setup checklist on AI shopping, where each step has its own button.
+         *
+         * @param int $steps Number of failing required setup steps.
+         * @return array{id:string,tier:int,title:string,why:string,link:array{href:string,text:string},share:null,store:bool,rank:float,count:int,last:bool}
+         */
+        private static function setup_steps_item(int $steps): array
         {
         }
         /**
@@ -174434,7 +174450,7 @@ namespace Automattic\WooCommerce\Internal\AgentReadiness {
         {
         }
         /**
-         * How many required setup steps are left, as the Setup checklist and a Fix first card with only setup steps say it.
+         * How many required setup steps are left, as the Setup checklist says it.
          *
          * @param int $required Number of failing required setup steps.
          */
@@ -220348,10 +220364,9 @@ namespace Automattic\WooCommerce\Internal\Tax {
          * Fill the store's postcode and city into an un-addressed shopper's taxable address.
          *
          * @param array $taxable_address The taxable address: [ country, state, postcode, city ].
-         * @param mixed $customer        The customer object (unused).
          * @return array The taxable address, with the store postcode/city filled in when applicable.
          */
-        public function estimate_base_location_address($taxable_address, $customer)
+        public function estimate_base_location_address($taxable_address)
         {
         }
     }
@@ -228429,7 +228444,7 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1\Ucp {
          *
          * @return string
          */
-        private function bound_session_key(): string
+        protected function bound_session_key(): string
         {
         }
         /**
@@ -228844,6 +228859,56 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1\Ucp {
          * @return \WP_REST_Response
          */
         protected function ucp_not_found(): \WP_REST_Response
+        {
+        }
+        /**
+         * The claim the request in progress holds on its checkout, if it took one.
+         *
+         * @var CheckoutSessionClaim|null
+         */
+        private $claim = null;
+        /**
+         * Whether the request still owns its checkout, which one that outlived its claim does not.
+         *
+         * @return bool
+         */
+        protected function owns_checkout(): bool
+        {
+        }
+        /**
+         * Dispatch the request, letting only one request at a time change a checkout.
+         *
+         * @param \WP_REST_Request $request Request object.
+         *
+         * @phpstan-param \WP_REST_Request<array<string, mixed>> $request
+         *
+         * @return \WP_REST_Response|\WP_Error
+         */
+        protected function get_response_by_request_method(\WP_REST_Request $request)
+        {
+        }
+        /**
+         * Undo what a request that lost its claim did outside its session, which was not saved.
+         *
+         * @return void
+         */
+        protected function discard_unsaved_work(): void
+        {
+        }
+        /**
+         * Build the response refusing a request that lost its claim to another.
+         *
+         * @return \WP_REST_Response
+         */
+        protected function taken_over_response(): \WP_REST_Response
+        {
+        }
+        /**
+         * Refuse a request whose session another request saved after this one loaded it.
+         *
+         * @return \WP_REST_Response|null The 409, or null when the session is as it was loaded.
+         */
+        private function refuse_changed_session(): ?\WP_REST_Response
         {
         }
         /**
@@ -229723,6 +229788,20 @@ namespace Automattic\WooCommerce\StoreApi\Routes\V1\Ucp {
          * @return array An array of endpoints.
          */
         public function get_args()
+        {
+        }
+        /**
+         * The hand-off of an order this request created, which only its session, once saved, records.
+         *
+         * @var array<string, mixed>|null
+         */
+        private $unsaved_hand_off = null;
+        /**
+         * Cancel the order this request created: a retry finds no record of it, and would make another beside it.
+         *
+         * @return void
+         */
+        protected function discard_unsaved_work(): void
         {
         }
         /**
@@ -234578,6 +234657,85 @@ namespace Automattic\WooCommerce\StoreApi\Utilities\Ucp {
          * @return array
          */
         private function policy_links(): array
+        {
+        }
+    }
+    /**
+     * Serializes the requests that change one UCP checkout session.
+     *
+     * Caller-supplied idempotency keys only serialize requests that reuse the same key. This claim
+     * is keyed on the session instead, so different keys cannot change one checkout concurrently.
+     *
+     * @internal
+     */
+    final class CheckoutSessionClaim
+    {
+        /**
+         * Prefix that keeps internal claims separate from caller-supplied idempotency keys.
+         */
+        private const KEY_PREFIX = 'ucp-checkout:';
+        /**
+         * Stored claim key.
+         *
+         * @var string
+         */
+        private $key;
+        /**
+         * Random value stored with the claim, naming this request as its owner.
+         *
+         * @var string
+         */
+        private $token;
+        /**
+         * Whether the claim has been released.
+         *
+         * @var bool
+         */
+        private $released = false;
+        /**
+         * Constructor.
+         *
+         * @param string $key Stored claim key.
+         * @param string $token Value stored with the claim, naming its owner.
+         */
+        private function __construct(string $key, string $token)
+        {
+        }
+        /**
+         * Try to claim exclusive use of a checkout session.
+         *
+         * @param string $session_key Key of the session the checkout lives in, not the id the request named it by.
+         * @return self|false|null The owned claim, false when another request owns it, or null when the store is unavailable.
+         */
+        public static function acquire(string $session_key)
+        {
+        }
+        /**
+         * Take over a claim whose owner has gone away, making this request its owner.
+         *
+         * @param string $key Stored claim key.
+         * @param string $token Value naming the new owner.
+         * @return bool True when this request now owns the claim.
+         */
+        private static function take_over_stale(string $key, string $token): bool
+        {
+        }
+        /**
+         * Whether this request still owns the claim, which a request that outlived it may not. An owned claim is renewed.
+         *
+         * @return bool
+         */
+        public function is_held(): bool
+        {
+        }
+        /**
+         * Release the checkout so a later request can proceed.
+         *
+         * Only while this request still owns the claim: one taken over after going stale is its new owner's.
+         *
+         * @internal
+         */
+        public function release(): void
         {
         }
     }
@@ -244971,5 +245129,5 @@ namespace {
     }
 }
 namespace {
-    define('WC_VERSION', '11.4.0-beta.2');
+    define('WC_VERSION', '11.4.0-rc.1');
 }
