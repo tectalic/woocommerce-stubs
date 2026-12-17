@@ -43507,7 +43507,7 @@ namespace {
          *
          * @var string
          */
-        public $version = '11.4.0';
+        public $version = '11.4.1';
         /**
          * WooCommerce Schema version.
          *
@@ -245129,5 +245129,5 @@ namespace {
     }
 }
 namespace {
-    define('WC_VERSION', '11.4.0');
+    define('WC_VERSION', '11.4.1');
 }
